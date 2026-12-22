@@ -1,0 +1,13 @@
+.env*
+*.log
+.cache
+node_modules
+.DS_Store
+dist/.week-*.tmp
+
+public/.week-*.tmp
+public/week.js.lock/
+dist/
+worker/index.js
+.openai/
+.dev.vars*

@@ -1,0 +1,1 @@
+{"name":"save-first","private":true,"scripts":{"dev":"node scripts/dev.mjs","test":"node --test scripts/*.test.*","build":"bash scripts/build.sh && node scripts/validate-artifact.mjs"}}
