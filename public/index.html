@@ -9,8 +9,8 @@
 <meta property="og:description" content="영상 편집을 시작하기 전에 무료로 끝까지 저장할 수 있는지 확인하세요.">
 <title>저장부터 — 무료 영상 저장 검사</title>
 <link rel="icon" href="logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="overview.css">
-<script defer src="week.js"></script><script defer src="policy.js"></script><script defer src="train.js"></script><script defer src="probe.js"></script><script defer src="cut.js"></script><script defer src="mlt.js"></script><script defer src="overview.js"></script><script defer src="app.js"></script><script defer src="studio.js"></script>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="overview.css"><link rel="stylesheet" href="discovery.css">
+<script defer src="week.js"></script><script defer src="policy.js"></script><script defer src="train.js"></script><script defer src="probe.js"></script><script defer src="cut.js"></script><script defer src="mlt.js"></script><script defer src="discovery.js"></script><script defer src="overview.js"></script><script defer src="app.js"></script><script defer src="studio.js"></script>
 </head>
 <body>
 <header><div class="wrap bar">
@@ -21,13 +21,14 @@
 <main class="wrap" id="check">
  <section class="intro opening">
   <div><h1>3시간 편집했는데, <span>저장하려면 결제하라고?</span></h1>
-  <p>편집을 시작하기 전에 내 영상으로 무료 저장 조건과 AI 추천을 함께 확인하세요.</p></div>
+  <p>영상 편집을 시작하기 전, AI가 추천한 PC 편집기로 무료 저장이 되는지 확인하세요.</p></div>
   <div class="importer">
    <button class="soft" data-act="manual"><i data-icon="sliders"></i>직접 입력</button>
    <button class="ghost" data-act="load"><i data-icon="folder"></i>내 영상 불러오기</button>
   </div>
  </section>
  <input id="file" type="file" multiple accept="video/*,.mkv,.mov,.m4v,.webm" hidden>
+ <section id="watch" aria-label="내 검사 다시 보기"></section>
  <section id="studioHead" class="intro" hidden>
   <div><div class="studioHeading"><h1>편집 리허설</h1>
    <button type="button" id="closeStudio" class="soft" data-act="single" aria-label="편집 리허설 닫기" aria-keyshortcuts="Escape" title="저장 검사로 돌아가기 (Esc)"><i data-icon="x"></i>닫기</button>
@@ -136,6 +137,9 @@
  </section>
  <div class="fine"><i data-icon="lock"></i>영상은 이 기기에서만 분석해요. PC용 개인 무료 플랜 기준이에요.</div>
  <section id="compare">
+  <div class="compareTitle lensTitle"><h2>같은 영상, 질문만 바꾼다면?</h2><div class="shareTools"><button data-act="copyLens" class="link">결과 복사</button><button class="soft" data-act="imageLens">비교표 저장</button></div></div>
+  <div id="lens"></div>
+  <div class="syncBar"><span id="syncNote" role="status"></span><button data-act="syncData" id="syncButton">측정 자료 확인</button></div>
   <div class="compareTitle"><h2>AI 추천, 몇 번째까지 봐야 할까?</h2><button class="link" data-act="why">답변별 근거<i data-icon="info"></i></button></div>
   <div class="questions" id="questionPicks" role="group" aria-label="AI에게 물어본 주제">
    <button data-topic="captions">자동 자막</button><button data-topic="value">가성비</button><button data-topic="beginner">입문용</button><button data-topic="light">저사양 PC</button>

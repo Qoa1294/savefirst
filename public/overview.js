@@ -72,16 +72,21 @@ const SaveFirstOverview=(()=>{
    hint=!n?'AI 자료를 불러올 수 없어 무료 정책만 표시해요.':options.length?'선택한 조건을 모두 충족하는 대안이 없어요. 설정 하나를 바꿔 비교해 보세요.':'검사한 AI 답변에서 모든 조건을 충족한 대안을 찾지 못했어요.';
    action=options.length?'<button type="button" class="cta" data-act="showChanges">바꿀 조건 비교</button>':'<button type="button" class="cta" data-act="openGuide">확인 방법 보기</button>';
   }
+  const lens=n&&typeof Discovery!=='undefined'?Discovery.contrast(w,p):null;
+  const plus=lens&&!lens.equal&&lens.chosen!==lens.best;
+  const compact=plus?`${topics[lens.best.topic].label} 질문은 ${lens.best.hits}/${lens.best.answers.length}개 충족`:'질문 4개 비교';
   const scores=n?`<div class="scoreBox">
     <div class="proofHead"><strong>GenRank <span>· ${topics[topic].label} 답변 ${n}개</span></strong><button type="button" data-act="why">답변별 근거</button></div>
     <div class="measures">${bars(n,m.first,'첫 언급에서 충족')}${bars(n,m.hits,'전체 답변에서 충족')}</div>
-    <div class="footProof"><span>편집기 5종 기준</span><a href="${questionURL(topic)}" target="_blank" rel="noreferrer">${esc(w.week.replaceAll('-','.'))} 측정 주 · ${esc(state)}</a></div>
+    <div class="footProof"><span>편집기 5종 기준</span><a href="${questionURL(topic)}" target="_blank" rel="noreferrer">GenRank 원문 · ${esc(w.week.replaceAll('-','.'))} 측정 주 · ${esc(state)}</a></div>
   </div>`:'';
-  return `<div class="summaryLine"><h2><span role="status">${esc(summary)}</span></h2><small>${example} 기준</small></div>
+  return `${String(state).includes(' · ')?`<p class="notice" role="status">${esc(state.split(' · ').at(-1))} · 최근에 저장해 둔 답변을 표시해요.</p>`:''}
+  <div class="summaryLine"><h2><span role="status">${esc(summary)}</span></h2><small>${example} 기준</small></div>
   <table class="quickGrid"><thead><tr><th scope="col">검사 항목</th>${head}</tr></thead><tbody>${body}</tbody></table>
-  ${scores}<p class="proofText">${hint}</p>
+  ${scores}<p class="proofText">${hint}${n?` <a class="inlineSource" href="${questionURL(route?.topic||topic)}" rel="noreferrer" target="_blank">원문</a>`:''}</p>
   <div class="decisionBtns"><button type="button" class="soft" data-act="inspect">상세 검사</button>${action}</div>
-  <button class="mobileTune" type="button" data-act="tune">내보내기 설정 변경</button>`;
+  <button class="mobileTune" type="button" data-act="tune">내보내기 설정 변경</button>
+  <div class="shortcuts"><div><a class="leadCompare" href="#compare">${compact}</a>${plus?` <a class="linkCite" target="_blank" rel="noreferrer" href="${questionURL(lens.best.topic)}" aria-label="${topics[lens.best.topic].label} 질문 원문">원문</a>`:''}</div><button data-act="watchNow">이 조건 저장</button></div>`;
  }
  return {initial,view,verdict,render};
 })();

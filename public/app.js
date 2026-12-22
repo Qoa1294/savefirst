@@ -37,7 +37,7 @@ const ids=Object.keys(editors);
 const statusText={pass:'무료 가능',check:'확인 필요',block:'조건 미충족'};
 const badge=s=>`<span class="state" data-status="${s}">${icon(s)}${statusText[s]}</span>`;
 let week=validWeek(window.GEN_WEEK)?window.GEN_WEEK:null;
-const dataState=window.GEN_STATE||(week?.source==='api'?'API 집계':'공개 답변 대조본');
+let dataState=window.GEN_STATE||(week?.source==='api'?'API 집계':'공개 답변 대조본');
 const measuredLabel=()=>week?week.week.replaceAll('-','.')+' 측정 주 · '+dataState:'주간 답변을 불러오지 못했어요';
 const urlParams=new URLSearchParams(location.search);
 let busy=false,disposeProbe=null,sessionId=0;
@@ -259,19 +259,130 @@ const historyKey='savefirst.history.1';
 function getHistory(){
  try{return JSON.parse(localStorage.getItem(historyKey)||'[]').filter(t=>t&&(!t.planCount||Number.isSafeInteger(t.planCount)&&t.planCount>0)&&(!t.env||Object.hasOwn(environments,t.env))&&(!t.topic||Object.hasOwn(topics,t.topic))&&Number.isFinite(t.at)&&ids.includes(t.id)&&[720,1080,2160].includes(t.quality)&&Number.isFinite(t.seconds)&&t.seconds>0&&Number.isFinite(t.mb)&&t.mb>0&&typeof t.caption==='boolean'&&typeof t.clean==='boolean').slice(0,10)}catch{return []}
 }
-function remember(){
+function saveCheck(p){
+ const {seconds,mb,id,quality,caption,clean,env,topic,planCount}=p;
+ const snap=Discovery.digest(week,p);
+ const record={seconds,mb,id,quality,caption,clean,env,topic,planCount,snap,at:Date.now()};
+ const identity=x=>JSON.stringify([x.seconds,x.mb,x.id,x.quality,x.caption,x.clean,x.env,x.topic,x.planCount,x.snap?.week]);
  try{
-  const {seconds,mb,id,quality,caption,clean,env,topic,planCount}=currentTest;
-  localStorage.setItem(historyKey,JSON.stringify([{seconds,mb,id,quality,caption,clean,env,topic,planCount,week:week?.week,at:Date.now()},...getHistory()].slice(0,10)));
-  $('.store').textContent='검사 기록에 저장했어요';$('.store').disabled=true;
- }catch{popup('이 브라우저에서 기록을 저장할 수 없어요.')}
+  const records=[record,...getHistory().filter(x=>identity(x)!==identity(record))].slice(0,10);
+  localStorage.setItem(historyKey,JSON.stringify(records));
+ }catch{popup('이 브라우저에서 기록을 저장할 수 없어요.');return false}
+ renderWatch();return true;
+}
+function remember(){
+ if(!saveCheck(currentTest))return;
+ const el=$('.store');if(el){el.textContent='검사 기록에 저장했어요';el.disabled=true}
+}
+function watchNow(){
+ if(busy)return;
+ if(saveCheck(params()))popup('이 기기에 조건을 저장했어요. 다음 방문 때 달라진 추천을 확인하세요.');
+}
+function watchDiff(p){
+ const now=Discovery.digest(week,p);
+ if(!now||!p.snap||typeof p.snap.week!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(p.snap.week))return '저장한 조건을 지금 자료로 다시 검사할 수 있어요.';
+ const changes=Discovery.delta(p.snap,now);
+ const dates=p.snap.week===now.week?now.week+' 측정 주':p.snap.week+' → '+now.week;
+ return dates+' · '+(changes.join(' / ')||'무료 판정과 질문별 충족 수, 우선 후보가 같아요.');
+}
+function renderWatch(){
+ const area=$('#watch'),p=getHistory()[0];
+ if(!p){area.hidden=true;area.replaceChildren();return}
+ area.hidden=false;
+ area.innerHTML=`<div><strong>지난 검사 · ${editors[p.id].title} · ${showTime(p.seconds)} · ${fmt(p.quality)}</strong>
+ <p>${escapeText(watchDiff(p))}</p></div><div><button class="link" data-act="history">저장한 조건</button><button class="soft" data-act="reuse" data-index="0">지금 영상에 적용</button></div>`;
+}
+function reuse(b){
+ const r=getHistory()[Number(b.dataset.index)];if(!r||busy)return;
+ priorEditor=prefs.id;
+ prefs={id:r.id,quality:r.quality,caption:r.caption,clean:r.clean,topic:topicOf(r),env:r.env||'any'};
+ if(modal.open)modal.close();
+ render();popup('지금 영상의 길이와 용량은 유지하고 저장 설정만 적용했어요.');
+ if(studio?.active)studio.focusExport();else focusPanel('#overview','#overview [data-act=inspect]');
 }
 function historyPanel(){
  const rows=getHistory();
- openPanel('검사 기록',`<p>${rows.length?'기록을 누르면 저장한 조건으로 다시 검사해요.':'아직 저장한 검사가 없어요.'}</p><p class="desc">검사 결과에서 직접 남긴 조건만 이 브라우저에 최대 10건 보관해요. 영상과 파일명, 장면 순서는 저장하지 않아요.</p>
- ${rows.map((p,i)=>`<button class="historyItem" data-history="${i}"><div>${editors[p.id].title} · ${new Date(p.at).toLocaleDateString('ko-KR')}<span>${desc(p)} · ${topics[topicOf(p)].label}</span></div>${icon('more')}</button>`).join('')}
+ openPanel('검사 기록',`<p>${rows.length?'검사 당시 조건으로 다시 확인하거나, 지금 영상에 같은 설정을 적용하세요.':'이 조건 저장을 누르면 다음 방문에 추천 변화를 보여 드려요.'}</p><p class="desc">이 브라우저에 검사 조건과 질문별 결과를 최대 10건 보관해요. 영상과 파일명, 장면 순서는 저장하지 않아요.</p>
+ ${rows.map((p,i)=>`<section class="savedRow"><strong>${editors[p.id].title} · ${new Date(p.at).toLocaleDateString('ko-KR')}</strong>
+ <p class="desc">${desc(p)} · ${topics[topicOf(p)].label}</p><p>${escapeText(watchDiff(p))}</p>
+ ${Discovery.credit(week,topicOf(p))}
+ <div><button class="soft" data-history="${i}">당시 조건 재검사</button><button class="soft" data-act="reuse" data-index="${i}">지금 영상에 적용</button></div></section>`).join('')}
  ${rows.length?'<button class="flat" data-act="clear">기록 모두 지우기</button>':'<button class="cta full" data-act="inspect">지금 조건 검사하기</button>'}`);
  $$('[data-history]').forEach(el=>el.onclick=()=>examine(rows[el.dataset.history]));
+}
+function pickLens(b){
+ const t=b.dataset.key;if(busy||!Object.hasOwn(topics,t))return;
+ prefs.topic=t;render();
+ $('#lens [data-key="'+t+'"].lensPick')?.focus({preventScroll:true});
+ $('#stat').scrollIntoView({block:'nearest'});
+}
+function tryLens(b){
+ if(busy||!Object.hasOwn(topics,b.dataset.key))return;
+ const p={...params(),topic:b.dataset.key,id:b.dataset.tool};
+ if(!analyze(week,p).choices.includes(p.id))return;
+ examine(p);
+}
+async function copyLens(){
+ const report=Discovery.report(week,params());
+ if(!report||busy){popup('비교할 자료가 없어요.');return}
+ try{await navigator.clipboard.writeText(report);popup('영상과 파일명을 제외한 비교 결과와 출처를 복사했어요.')}
+ catch{openPanel('비교 결과 복사','<p>아래 내용을 선택해 복사하세요.</p><textarea id="plainReport" aria-label="비교 결과" readonly rows="12"></textarea>');$('#plainReport').value=report;$('#plainReport').select()}
+}
+function imageLens(){
+ const p=params(),comparison=Discovery.contrast(week,p);
+ if(!comparison||busy){popup('비교할 자료가 없어요.');return}
+ try {
+  const chart=Discovery.image(week,p,comparison);
+  openPanel('내 비교표 저장',`<p class="desc">영상이나 파일명은 넣지 않아요. 영상 길이와 내보내기 설정, 네 질문의 결과가 포함돼요.</p>
+   <img class="chartPreview" alt="같은 영상에서 질문별로 무료 조건에 맞는 편집기를 찾은 답변 수">
+   <a class="cta full" id="exportChart" download="savefirst-${week.week}.png">PNG 다운로드</a>
+   <p class="desc">원문 링크가 필요하면 결과 복사를 사용하세요.</p>
+   ${comparison.all.map(m=>Discovery.credit(week,m.topic)).join('<br>')}`);
+  const save=$('#exportChart'),preview=$('.chartPreview');
+  const png=chart.toDataURL('image/png');save.href=preview.src=png;
+  save.insertAdjacentHTML('afterend','<p id="downloadHelp" role="status" class="desc" hidden>다운로드 창이 보이지 않으면 위 비교표를 길게 누르거나 마우스 오른쪽 버튼으로 이미지를 저장하세요.</p>');
+  save.onclick=()=>{$('#downloadHelp').hidden=false};
+  chart.toBlob?.(blob=>{
+   if(!blob||!save.isConnected||!modal.open)return;
+   const ref=URL.createObjectURL(blob);
+   save.href=ref;
+   const release=()=>{setTimeout(()=>URL.revokeObjectURL(ref),60000);modal.removeEventListener('close',release)};
+   modal.addEventListener('close',release);
+  },'image/png');
+ }catch{popup('이 브라우저에서 이미지를 만들 수 없어요. 결과 복사를 이용하세요.')}
+}
+function syncLabel(){
+ const note=$('#syncNote');
+ if(!week){note.textContent='유효한 측정 답변이 없어 편집기 정책만 표시해요.';return}
+ const reason=dataState.split(' · ')[1];
+ const detail={'응답 지연':'응답이 늦어','빈 응답':'완료된 답변이 없어','갱신 실패':'새 자료를 받지 못해','호출 한도 도달':'호출 한도에 도달해','인증 확인 필요':'연결을 확인할 수 없어'}[reason];
+ note.textContent=detail?detail+' '+week.week+' 측정 주에 저장한 자료를 표시해요.':measuredLabel();
+ note.classList.toggle('warning',!!reason);
+ $('#syncButton').textContent=reason?'다시 확인':'측정 자료 확인';
+}
+async function syncData(){
+ const b=$('#syncButton'),note=$('#syncNote');
+ if(b.disabled)return;
+ b.disabled=true;note.textContent='완료된 측정 주를 확인하고 있어요.';
+ const ac=new AbortController();
+ const slow=setTimeout(()=>note.textContent='응답이 늦어지고 있어요. 기존 비교 결과를 계속 볼 수 있어요.',1200);
+ const stop=setTimeout(()=>ac.abort(),9000);
+ try{
+  const res=await fetch('/api/week',{cache:'no-store',signal:ac.signal});
+  if(!res.ok)throw Error('request');
+  const x=await res.json();
+  if(!validWeek(x?.week)||typeof x?.state!=='string'){
+   note.textContent='유효한 답변이 없어 기존 결과를 유지했어요.';return;
+  }
+  if(week&&x.week.week<week.week){note.textContent='현재 표시 중인 측정 주가 더 최신이에요.';return}
+  week=x.week;dataState=x.state;
+  render();renderWatch();syncLabel();
+  if(!x.connected)note.textContent='저장된 API 자료를 사용 중이에요. 실시간 갱신은 연결되지 않았어요. · '+week.week+' 측정 주';
+  else if(!dataState.includes(' · '))note.textContent+=' · 확인 완료';
+ }catch{
+  note.textContent=(ac.signal.aborted?'응답 시간이 초과됐어요.':'자료에 연결하지 못했어요.')+' 기존 결과를 유지했어요.';
+  b.textContent='다시 확인';
+ }finally{clearTimeout(slow);clearTimeout(stop);b.disabled=false}
 }
 function policy(){
  openPanel('판정 기준과 출처',`<p>2026년 12월 22일 확인한 개인용 PC 무료 요금제를 기준으로 예상해요. 실제 계정에 로그인하거나 내보내기를 실행하지 않아요.</p>
@@ -305,6 +416,7 @@ function applyRoute(button){
  popup(editors[prefs.id].title+' 선택 완료. 영상과 내보내기 조건은 그대로예요.');
 }
 const acts={
+ watchNow,reuse,pickLens,tryLens,copyLens,imageLens,syncData,
  applyRoute,
  tune:()=>focusPanel('#settings','#editor'),
  overview:()=>focusPanel('#overview','#overview [data-act=inspect]'),
@@ -316,7 +428,7 @@ const acts={
  reset:()=>{priorEditor=null;prefs={...defaults};render();popup('내보내기 설정을 초기화했어요.')},
  manual,history:historyPanel,help,policy,why,remember,guide,
  probe:()=>probe(false),probeResult:()=>probe(true),close:()=>modal.close(),
- privacy:()=>openPanel('개인정보 처리 안내','<p>영상 파일과 파일명은 이 브라우저 안에서만 사용해요. 이 서비스는 영상이나 파일 정보를 서버 또는 편집기로 보내지 않아요. 직접 내려받는 편집표와 프로젝트에는 원본 파일 이름이 들어가요.</p><p>기록 남기기를 누른 경우에만 영상 길이와 크기, 저장 조건, 편집기, 검사 시각을 이 기기의 브라우저에 저장해요. 검사 기록에서 삭제할 수 있어요.</p><p>외부 링크를 열면 각 서비스의 정책이 적용돼요.</p>'),
+ privacy:()=>openPanel('개인정보 처리 안내','<p>영상 파일과 파일명은 이 브라우저 안에서만 사용해요. 이 서비스는 영상이나 파일 정보를 서버 또는 편집기로 보내지 않아요. 직접 내려받는 편집표와 프로젝트에는 원본 파일 이름이 들어가요.</p><p>검사 기록을 남기는 경우에만 영상 길이와 크기, 저장 조건, 편집기, 질문별 결과와 검사 시각을 이 기기의 브라우저에 저장해요. 검사 기록에서 삭제할 수 있어요.</p><p>외부 링크를 열면 각 서비스의 정책이 적용돼요.</p>'),
  inspect:()=>examine(params()),result:b=>examine({...params(),id:b.dataset.tool}),
  relax:b=>{
   const candidate=oneChange(week,currentTest)[+b.dataset.index];if(!candidate)return;
@@ -339,7 +451,7 @@ const acts={
  },
  original:()=>displayResult(originTest),back:()=>displayResult(currentTest),
  clear:()=>{openPanel('기록을 모두 지울까요?',`<p>이 기기에 남긴 검사 조건이 삭제돼요.</p><div class="groups"><button class="soft" data-act="history">취소</button><button class="cta" data-act="wipe">모두 지우기</button></div>`)},
- wipe:()=>{try{localStorage.removeItem(historyKey);historyPanel()}catch{popup('삭제할 수 없어요.')}}
+ wipe:()=>{try{localStorage.removeItem(historyKey);renderWatch();historyPanel()}catch{popup('삭제할 수 없어요.')}}
 };
 document.addEventListener('click',e=>{const a=e.target.closest('[data-act]');if(a)acts[a.dataset.act]?.(a)});
 document.addEventListener('keydown',e=>{
@@ -429,9 +541,12 @@ function renderComparison(){
  ${n?`<div class="counts"><div><span>첫 언급에서 충족</span><b>${m.first}<em> / ${n}</em></b></div><div><span>끝까지 보면 충족</span><b>${m.hits}<em> / ${n}</em></b></div></div>`:''}`;
  $('#genLink').href=questionURL(t);$('#measured').textContent=measuredLabel();
  $('#detail').href=`/question/${t}/`;$('#detail').textContent='질문 상세';
+ const expanded=$('#lens details')?.open;
+ $('#lens').innerHTML=Discovery.summary(week,params(),dataState);
+ if(expanded&&$('#lens details'))$('#lens details').open=true;
  $('#comparison').innerHTML=m.sorted.map(id=>{
   const count=m.stats[id].count;
-  return `<button class="compareRow" data-act="result" data-tool="${id}" ${busy?'disabled':''}>${edTitle(id)}<span class="muted">${!n?'자료 없음':count?`답변 ${n}개 중 ${count}개 언급`:'이 질문에서 미언급'}</span><span class="small">${editors[id].summary}</span>${badge(m.states[id].status)}${icon('more')}</button>`;
+  return `<article class="linkedRow"><button class="compareRow" data-act="result" data-tool="${id}" ${busy?'disabled':''}>${edTitle(id)}<span class="muted">${!n?'자료 없음':count?`답변 ${n}개 중 ${count}개 언급`:'이 질문에서 미언급'}</span><span class="small">${editors[id].summary}</span>${badge(m.states[id].status)}${icon('more')}</button><div class="lineRefs">${Discovery.credit(week,t)}${ext(brandURL(id),editors[id].title+' 원문')}<a href="/editor/${id}/" target="_blank" rel="noreferrer">저장 기준</a></div></article>`;
  }).join('');
 }
 function why(){
@@ -439,7 +554,7 @@ function why(){
  const p=params(),t=topicOf(p),m=analyze(week,p,t);
  const list=m.answers.map(a=>{
  const partial=a.listed.map(id=>`<button data-act="result" data-tool="${id}" class="ranked" ${busy?'disabled':''}><span>${position(a.ranks[id])} · ${editors[id].title}</span>${badge(m.states[id].status)}</button>`).join('');
- return `<div class="trow"><strong>${escapeText(a.name)}</strong>${partial||'<p class="desc">검사 대상 5개 미언급</p>'}</div>`;
+ return `<div class="trow"><strong>${escapeText(a.name)}</strong>${Discovery.credit(week,t)}${partial||'<p class="desc">검사 대상 5개 미언급</p>'}</div>`;
  }).join('');
  openPanel('답변별 검사 근거',`<strong>${topics[t].title}</strong>${proofLine(t)}
  <p class="desc">${desc(p)}</p>
@@ -448,4 +563,4 @@ function why(){
  <p class="desc">각 답변에서 조건에 맞는 첫 도구를 골라 가장 자주 뽑힌 편집기를 먼저 보여줘요. 동률이면 전체 언급 수와 가장 이른 등장 순서로 정해요. 적합한 대안이 없으면 다른 질문을 확인해요.</p>${list}
  <button class="soft full" data-act="policy">무료 저장 판정 기준</button>`);
 }
-render();active();drawTime();
+render();active();drawTime();renderWatch();syncLabel();
