@@ -39,8 +39,8 @@ async function dataFor(request,env,ctx){
    if(!validWeek(week)||week.week<before.week.week)throw Error('week');
    result={week,state:dataLabel(week)};ttl=6*3600;
    console.info('SaveFirst sync ok '+week.week+' '+Object.values(week.questions).map(q=>q.models.length).join('/'));
-  }catch{
-   const reason=ac.signal.aborted?'응답 지연':codes.includes(401)||codes.includes(403)?'인증 확인 필요':codes.includes(429)?'호출 한도 도달':'갱신 실패';
+  }catch(error){
+   const reason=ac.signal.aborted?'응답 지연':error?.message==='유효한 모델 응답이 없습니다.'?'빈 응답':codes.includes(401)||codes.includes(403)?'인증 확인 필요':codes.includes(429)?'호출 한도 도달':'갱신 실패';
    result={week:before.week,state:(before.week.source==='api'?'API 저장본':dataLabel(before.week))+' · '+reason};ttl=3600;
    console.warn('SaveFirst sync unavailable '+(ac.signal.aborted?'timeout':codes.join('/')||'connection'));
   }finally{clearTimeout(timer);ac.abort()}
@@ -65,7 +65,7 @@ function headTags(origin,path,key,title,description){
  <meta property="og:image:alt" content="${h(title)}"><meta name="twitter:card" content="summary_large_image">`;
 }
 function navLinks(){
- return `<a href="/editors/">편집기별 검사 기준</a>`+Object.entries(editors).map(([id,e])=>`<a href="/editor/${id}/">${e.title}</a>`).join('');
+ return `<a href="/editors/">편집기별 검사 기준</a>`+Object.entries(topics).map(([id,t])=>`<a href="/question/${id}/">${t.label} 질문</a>`).join('')+Object.entries(editors).map(([id,e])=>`<a href="/editor/${id}/">${e.title}</a>`).join('');
 }
 function homepage(origin,{week,state},search){
  const initial=SaveFirstOverview.initial(search);
@@ -74,12 +74,16 @@ function homepage(origin,{week,state},search){
  const data=JSON.stringify(week).replaceAll('<','\\u003c');
  const title='저장부터 · 무료 영상 편집기 5종 내보내기 검사';
  const desc='내 영상에 맞는 무료 편집기를 GenRank 답변에서 찾아보세요. 길이와 화질, 워터마크, 자동 자막을 비교하고 편집 리허설에서 장면별 길이를 맞출 수 있어요.';
- const rows=m.sorted.map(id=>`<a class="compareRow" href="/editor/${id}/"><strong>${editors[id].title}</strong><span>답변 ${m.stats[id].count}개 언급</span><span>${editors[id].summary}</span><span>${labels[m.states[id].status]}</span></a>`).join('');
+ const rows=m.sorted.map(id=>`<article class="linkedRow"><a class="compareRow" href="/editor/${id}/"><strong>${editors[id].title}</strong><span>답변 ${m.stats[id].count}개 언급</span><span>${editors[id].summary}</span><span>${labels[m.states[id].status]}</span></a><div class="lineRefs">${Discovery.credit(week,initial.topic)}${linkOut(brandURL(id),editors[id].title+' 원문')}</div></article>`).join('');
  return ASSETS['/index.html'].replace(/<meta name="description"[\s\S]*?<\/title>/,headTags(origin,'/','home',title,desc))
  .replace('<select id="editor" aria-label="편집기"></select>',()=>'<select id="editor" aria-label="편집기"><option>'+h(editors[initial.id].title)+'</option></select>')
  .replace('<section id="overview" aria-label="무료 저장 비교"></section>',()=>'<section id="overview" aria-label="무료 저장 비교">'+overview+'</section>')
  .replace('<script defer src="week.js"></script>',()=>`<script>window.GEN_WEEK=${data};window.GEN_STATE=${JSON.stringify(state)};</script>`)
  .replace('id="stat" aria-live="polite"></div>',`id="stat" aria-live="polite"><div class="statMain"><span>${topics[initial.topic].title}</span><strong>4분 1초 · 180 MB · 1080p · ${initial.caption?'자동 자막':'자막 미사용'} · 워터마크 제외</strong></div><div class="counts"><div><span>첫 언급에서 충족</span><b>${m.first} / ${m.answers.length}</b></div><div><span>끝까지 보면 충족</span><b>${m.hits} / ${m.answers.length}</b></div></div></div>`)
+ .replace('<div id="lens"></div>',()=>`<div id="lens">${Discovery.summary(week,initial,state)}</div>`)
+ .replace('<span id="syncNote" role="status"></span>',()=>`<span id="syncNote" role="status">${h(state)} · ${h(week.week)} 측정 주</span>`)
+ .replace('href="https://www.genrank.com/ko-kr/q/creative-videoediting-best-general-2"', 'href="'+questionURL(initial.topic)+'"')
+ .replace('href="/question/captions/">질문 원리 보기','href="/question/'+initial.topic+'/">질문 상세')
  .replace('id="comparison"></div>',`id="comparison">${rows}</div>`)
  .replace('id="measured"></span>',`id="measured">${h(week.week)} 측정 주 · ${h(state)}</span>`)
  .replace(/<div id="directory">.*?<\/div>/,`<div id="directory">${navLinks().replaceAll('<a href=', '<a target="_blank" rel="noopener noreferrer" href=')}</div>`);
@@ -98,7 +102,7 @@ function guidePage(origin,path,{week,state}){
   const r=inspect(id,exampleFor('captions'));
   const counts=Object.keys(topics).map(t=>{
     const m=analyze(week,exampleFor(t));
-    return `<a class="readrow" href="/question/${t}/"><span>${topics[t].label}</span><b>${m.answers.length}개 중 ${m.stats[id].count}개 언급</b></a>${linkOut(questionURL(t),topics[t].label+" · GenRank.com 원문")}`;
+    return `<a class="readrow" href="/question/${t}/"><span>${topics[t].label}</span><b>${m.answers.length}개 중 ${m.stats[id].count}개 언급</b></a>${Discovery.credit(week,t)}`;
   }).join('');
   contents=`<h2>예시 영상 · ${labels[r.status]}</h2><p>4분 1초, 180 MB 영상을 자동 자막과 함께 워터마크 없이 1080p로 저장할 때</p>
   ${r.items.map(x=>`<div class="readitem"><strong data-status="${x.type}">${x.label}</strong><p>${x.note}</p></div>`).join('')}
@@ -112,7 +116,7 @@ function guidePage(origin,path,{week,state}){
   href='/?q='+id+'#compare';cta='이 질문으로 내 조건 비교하기';
   contents=`<h2>검사한 조건</h2><p>4분 1초 · 180 MB · 1080p · ${id==='captions'?'자동 자막 사용':'자동 자막 미사용'} · 워터마크 제외 · 설치 가능</p>
   ${refs(id)}<p>각 AI의 답변에서 검사 대상 5개 편집기가 처음 나온 순서를 표시해요. 다른 도구가 나온 자리는 건너뛰며, 언급 순서가 품질을 뜻하지는 않아요.</p>
-  ${m.answers.map(a=>`<h2>${h(a.name)}</h2>`+(a.listed.map(k=>`<a class="readrow" href="/editor/${k}/"><span>${position(a.ranks[k])} · ${editors[k].title}</span><b data-status="${m.states[k].status}">${labels[m.states[k].status]}</b></a>`).join('')||'<p>검사 대상 언급 없음</p>')).join('')}
+  ${m.answers.map(a=>`<h2>${h(a.name)}</h2>${Discovery.credit(week,id)}`+(a.listed.map(k=>`<a class="readrow" href="/editor/${k}/"><span>${position(a.ranks[k])} · ${editors[k].title}</span><b data-status="${m.states[k].status}">${labels[m.states[k].status]}</b></a>`).join('')||'<p>검사 대상 언급 없음</p>')).join('')}
   <h2>다른 질문 살펴보기</h2>${questionList}`;
  }else{
   title='편집기 5종 무료 저장 조건';subtitle='PC에서 내 영상과 무료 소재를 사용할 때의 길이, 화질, 자동 자막, 워터마크 조건을 살펴보세요.';
@@ -122,7 +126,7 @@ function guidePage(origin,path,{week,state}){
  }
  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
  ${headTags(origin,path,key,title+' · 저장부터',subtitle)}
- <link rel="icon" href="/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"></head><body>
+ <link rel="icon" href="/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/discovery.css"></head><body>
  <header><div class="wrap bar pageNav"><a class="brand" href="/"><img src="/logo.svg" alt="">저장부터</a><a class="link" href="/editors/">편집기별 검사 기준</a></div></header>
  <main class="reading"><a class="muted" href="/">저장 검사 홈</a><h1>${title}</h1><p>${subtitle}</p>
  <a class="cta" href="${href}">${cta}</a>${contents}
@@ -154,6 +158,10 @@ const handler={
     return respond(bytes.slice(from,to+1),types.webm,206,{...headers,'Content-Range':'bytes '+from+'-'+to+'/'+size,'Content-Length':String(to-from+1)});
    }
    return respond(bytes,types[ext],200,{'Cache-Control':'private, no-cache'});
+  }
+  if(path==='/api/week'){
+   const {week,state}=await dataFor(request,env,ctx);
+   return respond(JSON.stringify({week,state,connected:Boolean(env?.GENRANK_API_KEY)}),'application/json; charset=utf-8');
   }
   if(!pages.includes(path))return respond('<html lang="ko"><meta charset="utf-8"><title>페이지를 찾을 수 없어요</title><a href="/">저장부터 홈으로 돌아가기</a></html>',html,404);
   const data=await dataFor(request,env,ctx);
