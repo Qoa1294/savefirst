@@ -68,6 +68,7 @@ export function snapshot(data, slug) {
   check(data.meta?.language === undefined || data.meta.language === 'ko');
   const week = sunday(data.week_start);
   check(Array.isArray(data.models) && Array.isArray(data.responses) && data.models.length === data.responses.length);
+  check(data.models.length > 0,'유효한 모델 응답이 없습니다.');
   const answers = new Map();
   for (const row of data.responses) {
     check(row?.week_start === week && !answers.has(row.model_id));
@@ -100,9 +101,12 @@ async function fetchQuestion(slug, key, request) {
       method: 'GET', headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' },
       redirect: 'error', signal: controller.signal,
     });
+    check(response.status!==204,'유효한 모델 응답이 없습니다.');
     check(response.status === 200, 'GenRank.com 요청 실패. 인증 및 호출 한도를 확인하세요.');
     check(!response.headers.has('X-GenRank-Stale'), '임시 캐시 응답입니다. 나중에 다시 실행하세요.');
-    return snapshot(await response.json(), slug);
+    const payload=await response.json();
+    check(payload!=null,'유효한 모델 응답이 없습니다.');
+    return snapshot(payload, slug);
   } finally {
     clearTimeout(timer);
   }

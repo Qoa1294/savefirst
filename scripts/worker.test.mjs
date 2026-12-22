@@ -107,3 +107,52 @@ test('자바스크립트가 실행되기 전에도 첫 화면에 예시 첫 장�
  assert.ok(alt.includes('Shotcut · 무료 조건 충족'));assert.ok(alt.includes('저사양 PC 답변'));
  assert.ok(alt.includes('target="_blank" rel="noopener noreferrer" href="/editor/clipchamp/"'));
 });
+
+test('첫 HTML의 네 질문과 도구별 원문, 주차와 상세 페이지를 자바스크립트 없이 읽을 수 있다',async()=>{
+ const w=await load(20);
+ const html=(await (await request(w,'/?q=light')).text()).split('<body>')[1].split('<script>')[0];
+ assert.ok(html.includes('같은 영상, 질문만 바꾼다면?'));
+ assert.equal((html.match(/class="lensRow/g)||[]).length,4);
+ assert.equal((html.match(/class="linkedRow"/g)||[]).length,5);
+ for(const t of ['light','captions','value','beginner'])assert.ok(html.includes('/question/'+t+'/'));
+ for(const row of html.split('<article class="linkedRow">').slice(1)){
+  const text=row.split('</article>')[0];
+  assert.match(text,/genrank\.com\/ko-kr\/q\/creative-videoediting-best-general-3/);
+  assert.match(text,/genrank\.com\/ko-kr\/e\//);
+  assert.match(text,/측정 주/);
+ }
+ const page=await (await request(w,'/question/value/')).text();
+ assert.ok((page.match(/class="credit"/g)||[]).length>0);
+});
+test('빈 응답은 0건으로 덮어쓰지 않고, 새 주 자료를 기다리는 중에는 이전 값을 반환한다',async t=>{
+ const w=await load(21);
+ t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:204}));
+ const result=await (await request(w,'/api/week',api)).json();
+ assert.match(result.state,/빈 응답/);
+ assert.ok(result.week.questions.captions.models.length>0);
+ assert.ok(!JSON.stringify(result).includes(api.GENRANK_API_KEY));
+ const page=await (await request(w,'/',api)).text();
+ assert.match(page,/빈 응답 · 최근에 저장해 둔 답변/);
+});
+test('시간 초과와 연결 실패를 구분하고 마지막 검증본을 그대로 둔다',async t=>{
+ const w=await load(22);
+ const real=globalThis.setTimeout;
+ t.mock.method(globalThis,'setTimeout',(cb,ms,...rest)=>real(cb,ms===4500?12:ms,...rest));
+ t.mock.method(globalThis,'fetch',async(_,opts)=>new Promise((_,reject)=>opts.signal.addEventListener('abort',()=>reject(new Error('timed out')))));
+ const result=await (await request(w,'/api/week',api)).json();
+ assert.match(result.state,/응답 지연/);
+ assert.ok(result.week.questions.value.models.length>0);
+});
+test('같은 주차의 캐시를 재사용하고 유효 기간이 지나면 네 답변을 한꺼번에 교체한다',async t=>{
+ const w=await load(23);
+ let clock=Date.now(),date='2030-01-06';t.mock.method(Date,'now',()=>clock);
+ const fetchMock=t.mock.method(globalThis,'fetch',async url=>{
+  const slug=new URL(url).pathname.split('/').at(-2);
+  return Response.json({week_start:date,question:{slug,status:'active'},models:[{model_id:'1',name:'test'}],responses:[{model_id:'1',status:'ok',week_start:date,entities:[{role:'answer',rank:1,name:'Shotcut'}]}]});
+ });
+ const get=async()=> (await (await request(w,'/api/week',api)).json()).week.week;
+ assert.equal(await get(),'2030-01-06');date='2030-01-13';
+ assert.equal(await get(),'2030-01-06');assert.equal(fetchMock.mock.callCount(),4);
+ clock+=7*3600*1000;
+ assert.equal(await get(),date);assert.equal(fetchMock.mock.callCount(),8);
+});

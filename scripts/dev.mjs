@@ -19,6 +19,13 @@ async function worker(){
 await worker();
 createServer(async(req,res)=>{
  try{
+  if(req.url.startsWith('/__qa/')){
+   const width=Number(req.url.split('/')[2]);
+   if([320,360,390,768,1024,1366].includes(width)){
+    res.writeHead(200,{'Content-Type':'text/html;charset=utf-8'});
+    res.end(`<!doctype html><meta charset=utf-8><style>*{margin:0;border:0} body{background:#394552}</style><iframe title="미리보기" src="/" width="${width}" height="830"></iframe>`);return;
+   }
+  }
   const server=await worker();
   const result=await server.fetch(new Request(new URL(req.url,'http://127.0.0.1:'+port),{method:req.method,headers:req.headers.range?{Range:req.headers.range}:{}}),{GENRANK_API_KEY:process.env.GENRANK_API_KEY},{});
   res.writeHead(result.status,Object.fromEntries(result.headers));
